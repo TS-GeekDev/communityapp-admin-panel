@@ -1,6 +1,6 @@
 import React from 'react';
 import { UserCheck, UserX, Clock, ClipboardList } from 'lucide-react';
-import { useApprovals } from '../hooks/useApprovals';
+import { useApprovals, getRequestTimestamp } from '../hooks/useApprovals';
 import { styles } from '../styles/Approvals.styles';
 
 interface ApprovalsProps {
@@ -94,7 +94,7 @@ export const Approvals: React.FC<ApprovalsProps> = ({ communityId, showToast }) 
             </thead>
             <tbody>
               {requests.map((req) => {
-                const profile = req.user.profile;
+                const profile = req.user?.profile;
                 const isWorking = actioningId === req.id;
                 return (
                   <tr key={req.id}>
@@ -107,7 +107,7 @@ export const Approvals: React.FC<ApprovalsProps> = ({ communityId, showToast }) 
                       </div>
                     </td>
                     <td>
-                      <div style={styles.mobileNo}>{req.user.mobileNumber}</div>
+                      <div style={styles.mobileNo}>{req.user?.mobileNumber || 'N/A'}</div>
                     </td>
                     <td>
                       <div style={styles.gotraDetails}>
@@ -117,12 +117,10 @@ export const Approvals: React.FC<ApprovalsProps> = ({ communityId, showToast }) 
                     <td>
                       <div style={styles.dateText}>
                         {(() => {
-                          const raw = req.joinedAt || (req as any).createdAt || (req as any).joined_at || (req as any).created_at;
-                          if (!raw) return 'N/A';
-                          const d = new Date(raw);
-                          return isNaN(d.getTime()) || d.getTime() <= 0
+                          const ts = getRequestTimestamp(req);
+                          return ts <= 0
                             ? 'N/A'
-                            : d.toLocaleDateString(undefined, {
+                            : new Date(ts).toLocaleDateString(undefined, {
                                 year: 'numeric',
                                 month: 'short',
                                 day: 'numeric',

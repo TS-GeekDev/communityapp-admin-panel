@@ -817,7 +817,7 @@ export const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({
               If you have questions, concerns, complaints, or requests regarding this Privacy Policy or your personal information, please contact:
             </p>
 
-            <div style={styles.contactGrid}>
+            <div style={styles.contactGrid} className="parichay-contact-grid">
               <div style={styles.contactCard}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
                   <Building size={18} color={AppColors.orange} />

@@ -1,4 +1,4 @@
-export const BASE_URL = (import.meta.env.VITE_API_BASE_URL).replace(/\/+$/, '');
+export const BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
 export const getAuthToken = (): string | null => {
   return localStorage.getItem('admin_access_token');
@@ -31,15 +31,20 @@ export const setSelectedCommunity = (communityId: string) => {
 };
 
 let refreshPromise: Promise<string | null> | null = null;
+let lastRefreshRejected = false;
 
 export const refreshAccessToken = async (): Promise<string | null> => {
   const refreshToken = getRefreshToken();
-  if (!refreshToken) return null;
+  if (!refreshToken) {
+    lastRefreshRejected = true;
+    return null;
+  }
 
   if (refreshPromise) {
     return refreshPromise;
   }
 
+  lastRefreshRejected = false;
   refreshPromise = (async () => {
     try {
       const response = await fetch(`${BASE_URL}/auth/refresh`, {
@@ -49,16 +54,24 @@ export const refreshAccessToken = async (): Promise<string | null> => {
       });
 
       const data = await response.json().catch(() => ({}));
-      if (response.ok && data.success && data.data?.accessToken) {
-        setAuthToken(data.data.accessToken);
-        if (data.data?.refreshToken) {
-          setRefreshToken(data.data.refreshToken);
+      const nextAccessToken = data.data?.accessToken || data.accessToken;
+      const nextRefreshToken = data.data?.refreshToken || data.refreshToken;
+
+      if (response.ok && data.success && nextAccessToken) {
+        setAuthToken(nextAccessToken);
+        if (nextRefreshToken) {
+          setRefreshToken(nextRefreshToken);
         }
-        return data.data.accessToken as string;
-      } else {
-        return null;
+        lastRefreshRejected = false;
+        return nextAccessToken as string;
       }
+
+      if (response.status === 401 || response.status === 403) {
+        lastRefreshRejected = true;
+      }
+      return null;
     } catch {
+      // Transient network error: keep tokens so user isn't logged out unexpectedly
       return null;
     } finally {
       refreshPromise = null;
@@ -68,7 +81,7 @@ export const refreshAccessToken = async (): Promise<string | null> => {
   return refreshPromise;
 };
 
-export const isTokenExpiringSoon = (token: string | null, bufferSeconds = 300): boolean => {
+export const isTokenExpiringSoon = (token: string | null, bufferSeconds = 120): boolean => {
   if (!token) return true;
   try {
     const parts = token.split('.');
@@ -76,7 +89,12 @@ export const isTokenExpiringSoon = (token: string | null, bufferSeconds = 300): 
     const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
     if (!payload.exp) return false;
     const now = Math.floor(Date.now() / 1000);
-    return payload.exp - now < bufferSeconds;
+    // Cap buffer to 25% of token TTL (min 30s) so short-lived tokens don't trigger immediate refresh loops
+    const effectiveBuffer =
+      typeof payload.iat === 'number' && payload.exp > payload.iat
+        ? Math.min(bufferSeconds, Math.max(30, Math.floor((payload.exp - payload.iat) * 0.25)))
+        : bufferSeconds;
+    return payload.exp - now < effectiveBuffer;
   } catch {
     return false;
   }
@@ -118,6 +136,9 @@ const makeRequest = async (endpoint: string, method: string, options: RequestOpt
       if (newToken) {
         // Retry the request with the refreshed token
         return makeRequest(endpoint, method, { ...options, skipAuthRefresh: true });
+      }
+      if (!lastRefreshRejected && getRefreshToken()) {
+        throw new Error('Unable to refresh session due to a network or server error. Please try again.');
       }
     }
 

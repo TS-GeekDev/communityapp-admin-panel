@@ -502,7 +502,7 @@ export const TermsOfService: React.FC<TermsOfServiceProps> = ({
               If you have any questions, clarifications, feedback, or grievance regarding these Terms of Service, please reach out to our administration team:
             </p>
 
-            <div style={styles.contactGrid}>
+            <div style={styles.contactGrid} className="parichay-contact-grid">
               <div style={styles.contactCard}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
                   <Building size={18} color={AppColors.orange} />

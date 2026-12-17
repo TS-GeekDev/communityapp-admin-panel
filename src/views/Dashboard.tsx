@@ -73,26 +73,28 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <div style={styles.membersList}>
               {stats.recentMembers.map((member) => (
                 <div key={member.id} style={styles.memberItem}>
-                  {member.user.profile?.profilePhotoUrl ? (
+                  {member.user?.profile?.profilePhotoUrl ? (
                     <img src={member.user.profile.profilePhotoUrl} alt="Avatar" style={styles.avatarImage} />
                   ) : (
                     <div style={styles.avatarLetter}>
-                      {member.user.profile?.fullName?.charAt(0) || '?'}
+                      {member.user?.profile?.fullName?.charAt(0) || '?'}
                     </div>
                   )}
                   <div style={styles.memberDetails}>
                     <div style={styles.memberName}>
-                      {member.user.profile?.fullName || 'Anonymous Profile'}
+                      {member.user?.profile?.fullName || 'Anonymous Profile'}
                     </div>
                     <div style={styles.memberSub}>
-                      {member.user.mobileNumber} • {member.user.profile?.city || 'No City'}
+                      {member.user?.mobileNumber || 'N/A'} • {member.user?.profile?.city || 'No City'}
                     </div>
                   </div>
                   <span style={styles.dateLabel}>
-                    {new Date(member.joinedAt).toLocaleDateString(undefined, {
-                      month: 'short',
-                      day: 'numeric',
-                    })}
+                    {(() => {
+                      const d = member.joinedAt ? new Date(member.joinedAt) : null;
+                      return d && !isNaN(d.getTime()) && d.getTime() > 0
+                        ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+                        : 'N/A';
+                    })()}
                   </span>
                 </div>
               ))}

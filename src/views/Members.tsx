@@ -114,7 +114,7 @@ export const Members: React.FC<MembersProps> = ({ communityId, showToast }) => {
               </thead>
               <tbody>
                 {paginatedMembers.map((member) => {
-                  const profile = member.user.profile;
+                  const profile = member.user?.profile;
                   return (
                     <tr key={member.id}>
                       <td>
@@ -126,7 +126,7 @@ export const Members: React.FC<MembersProps> = ({ communityId, showToast }) => {
                         </div>
                       </td>
                       <td>
-                        <div style={styles.mobileNo}>{member.user.mobileNumber}</div>
+                        <div style={styles.mobileNo}>{member.user?.mobileNumber || 'N/A'}</div>
                       </td>
                       <td>
                         <div style={styles.gotraDetails}>

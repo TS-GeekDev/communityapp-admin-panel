@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { apiGet, apiPost } from '../config/api';
 
 interface PendingMember {
@@ -23,14 +23,70 @@ interface UseApprovalsProps {
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
 }
 
+/**
+ * Parse a date/timestamp value into epoch milliseconds, returning null for
+ * missing, invalid, or epoch-zero (<= 0) placeholder values.
+ */
+const parseValidTimestamp = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value <= 0) return null;
+    return value < 1e12 ? value * 1000 : value;
+  }
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    return Number.isFinite(ms) && ms > 0 ? ms : null;
+  }
+  if (typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    const secs = obj.seconds ?? obj._seconds;
+    if (typeof secs === 'number' && Number.isFinite(secs) && secs > 0) {
+      return secs * 1000;
+    }
+    return null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    if (/^\d+$/.test(trimmed)) {
+      const num = Number(trimmed);
+      if (!Number.isFinite(num) || num <= 0) return null;
+      return num < 1e12 ? num * 1000 : num;
+    }
+    const ms = new Date(trimmed).getTime();
+    return Number.isFinite(ms) && ms > 0 ? ms : null;
+  }
+  return null;
+};
+
+/**
+ * Resolve the best valid request timestamp (ms) from a pending/rejected member record,
+ * skipping empty or epoch-zero placeholder fields so fallback fields like createdAt are used.
+ */
+export const getRequestTimestamp = (req: PendingMember): number => {
+  const record = req as unknown as Record<string, unknown>;
+  const candidates = [
+    req.joinedAt,
+    req.createdAt,
+    record.joined_at,
+    record.created_at,
+    record.requestedAt,
+    record.requested_at,
+    record.appliedAt,
+    record.applied_at,
+    record.submittedAt,
+    record.updatedAt,
+    record.updated_at,
+  ];
+  for (const candidate of candidates) {
+    const ts = parseValidTimestamp(candidate);
+    if (ts !== null) return ts;
+  }
+  return 0;
+};
+
 const sortByLatest = (list: PendingMember[]): PendingMember[] => {
-  return [...list].sort((a, b) => {
-    const rawA = a.joinedAt || (a as any).createdAt || (a as any).joined_at || (a as any).created_at;
-    const rawB = b.joinedAt || (b as any).createdAt || (b as any).joined_at || (b as any).created_at;
-    const timeA = rawA ? new Date(rawA).getTime() : 0;
-    const timeB = rawB ? new Date(rawB).getTime() : 0;
-    return timeB - timeA; // Descending: latest date first
-  });
+  return [...list].sort((a, b) => getRequestTimestamp(b) - getRequestTimestamp(a));
 };
 
 export const useApprovals = ({ communityId, showToast }: UseApprovalsProps) => {
@@ -40,7 +96,7 @@ export const useApprovals = ({ communityId, showToast }: UseApprovalsProps) => {
   const [actioningId, setActioningId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'pending' | 'rejected'>('pending');
 
-  const fetchAllRequests = async (commId: string) => {
+  const fetchAllRequests = useCallback(async (commId: string) => {
     setLoading(true);
     try {
       const [pendingRes, rejectedRes] = await Promise.all([
@@ -58,7 +114,7 @@ export const useApprovals = ({ communityId, showToast }: UseApprovalsProps) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     if (communityId) {
@@ -67,7 +123,7 @@ export const useApprovals = ({ communityId, showToast }: UseApprovalsProps) => {
       setPendingRequests([]);
       setRejectedRequests([]);
     }
-  }, [communityId]);
+  }, [communityId, fetchAllRequests]);
 
   const handleApprove = async (membershipId: string) => {
     if (!communityId) return;
@@ -115,8 +171,7 @@ export const useApprovals = ({ communityId, showToast }: UseApprovalsProps) => {
   };
 
   const requests = useMemo(() => {
-    const list = activeTab === 'pending' ? pendingRequests : rejectedRequests;
-    return sortByLatest(list);
+    return activeTab === 'pending' ? pendingRequests : rejectedRequests;
   }, [activeTab, pendingRequests, rejectedRequests]);
 
   return {

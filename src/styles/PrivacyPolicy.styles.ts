@@ -104,6 +104,7 @@ export const styles: Record<string, React.CSSProperties> = {
     padding: '48px 24px 36px 24px',
     textAlign: 'center',
     borderBottom: `1.5px solid ${AppColors.border}`,
+    boxSizing: 'border-box',
   },
   heroLogoContainer: {
     width: '84px',
@@ -170,6 +171,7 @@ export const styles: Record<string, React.CSSProperties> = {
     gridTemplateColumns: '270px 1fr',
     gap: '32px',
     alignItems: 'start',
+    boxSizing: 'border-box',
   },
   tocSidebar: {
     position: 'sticky',
@@ -217,6 +219,8 @@ export const styles: Record<string, React.CSSProperties> = {
     borderRadius: '18px',
     border: `1.5px solid ${AppColors.border}`,
     boxShadow: '0 4px 24px rgba(26, 26, 46, 0.04)',
+    boxSizing: 'border-box',
+    minWidth: 0,
   },
   noticeBox: {
     padding: '18px 22px',
@@ -304,5 +308,6 @@ export const styles: Record<string, React.CSSProperties> = {
     textAlign: 'center',
     color: AppColors.textMuted,
     fontSize: '0.85rem',
+    boxSizing: 'border-box',
   },
 };

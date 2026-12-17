@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { getAuthToken, removeAuthToken, getSelectedCommunity, setSelectedCommunity, apiGet, refreshAccessToken, isTokenExpiringSoon } from './config/api';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
@@ -26,49 +26,29 @@ export const App: React.FC = () => {
   // Sidebar collapse state
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(window.innerWidth <= 1024);
 
-  // Maintain persistent login session by proactively refreshing token before expiry
-  useEffect(() => {
-    if (!token) return;
-
-    const checkAndRefreshToken = async () => {
-      const currentToken = getAuthToken();
-      if (isTokenExpiringSoon(currentToken)) {
-        const refreshed = await refreshAccessToken();
-        if (refreshed) {
-          setToken(refreshed);
-        }
-      }
-    };
-
-    // Check immediately on load or when window/tab becomes visible
-    checkAndRefreshToken();
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        checkAndRefreshToken();
-      }
-    };
-
-    window.addEventListener('visibilitychange', handleVisibilityChange);
-    const interval = setInterval(checkAndRefreshToken, 2 * 60 * 1000); // Check every 2 minutes
-
-    return () => {
-      window.removeEventListener('visibilitychange', handleVisibilityChange);
-      clearInterval(interval);
-    };
-  }, [token]);
+  const isAuthenticated = Boolean(token);
 
   // Routing state for public vs main app pages
+  const normalizePath = (pathname: string) => pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  const normalizeHash = (hash: string) => hash.toLowerCase().replace(/^#\/?/, '');
+
   const isPrivacyPath = (pathname: string, hash: string) => {
-    const p = pathname.toLowerCase();
-    const h = hash.toLowerCase();
-    return p === '/privacy-policy' || p === '/privacy' || h === '#privacy-policy' || h === '#privacy';
+    const p = normalizePath(pathname);
+    const h = normalizeHash(hash);
+    return p === '/privacy-policy' || p === '/privacy' || h === 'privacy-policy' || h === 'privacy';
   };
 
   const isTermsPath = (pathname: string, hash: string) => {
-    const p = pathname.toLowerCase();
-    const h = hash.toLowerCase();
-    return p === '/terms-of-service' || p === '/terms' || p === '/terms-and-conditions' || h === '#terms-of-service' || h === '#terms';
+    const p = normalizePath(pathname);
+    const h = normalizeHash(hash);
+    return (
+      p === '/terms-of-service' ||
+      p === '/terms' ||
+      p === '/terms-and-conditions' ||
+      h === 'terms-of-service' ||
+      h === 'terms' ||
+      h === 'terms-and-conditions'
+    );
   };
 
   const getInitialRoute = (): 'app' | 'privacy' | 'terms' => {
@@ -80,6 +60,44 @@ export const App: React.FC = () => {
   };
 
   const [currentRoute, setCurrentRoute] = useState<'app' | 'privacy' | 'terms'>(getInitialRoute);
+
+  // Maintain persistent login session by proactively refreshing token before expiry
+  useEffect(() => {
+    if (!isAuthenticated || currentRoute !== 'app') return;
+
+    const checkAndRefreshToken = async () => {
+      const currentToken = getAuthToken();
+      if (isTokenExpiringSoon(currentToken)) {
+        const refreshed = await refreshAccessToken();
+        if (refreshed) {
+          setToken(refreshed);
+        }
+      }
+    };
+
+    // Check immediately on load or when window/tab becomes visible or focused
+    checkAndRefreshToken();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        checkAndRefreshToken();
+      }
+    };
+
+    const handleFocus = () => {
+      checkAndRefreshToken();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+    const interval = setInterval(checkAndRefreshToken, 60 * 1000); // Check every 1 minute
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+      clearInterval(interval);
+    };
+  }, [isAuthenticated, currentRoute]);
 
   const navigateTo = (route: 'app' | 'privacy' | 'terms', path: string) => {
     window.history.pushState({}, '', path);
@@ -118,9 +136,9 @@ export const App: React.FC = () => {
   // Toast state
   const [toast, setToast] = useState<{ message: string; type: ToastType } | null>(null);
 
-  const showToast = (message: string, type: ToastType = 'info') => {
+  const showToast = useCallback((message: string, type: ToastType = 'info') => {
     setToast({ message, type });
-  };
+  }, []);
 
   const handleSetCommunityId = (id: string | null) => {
     setCommunityIdState(id);
@@ -170,10 +188,10 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    if (token) {
+    if (isAuthenticated && currentRoute === 'app') {
       fetchAdminDetails();
     }
-  }, [token]);
+  }, [isAuthenticated, currentRoute]);
 
   const handleLoginSuccess = (newToken: string, mobile: string) => {
     setToken(newToken);
