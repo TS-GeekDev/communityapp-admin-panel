@@ -54,10 +54,12 @@ export const refreshAccessToken = async (): Promise<string | null> => {
       });
 
       const data = await response.json().catch(() => ({}));
-      const nextAccessToken = data.data?.accessToken || data.accessToken;
-      const nextRefreshToken = data.data?.refreshToken || data.refreshToken;
+      const nextAccessToken =
+        data.data?.accessToken || data.data?.access_token || data.accessToken || data.access_token;
+      const nextRefreshToken =
+        data.data?.refreshToken || data.data?.refresh_token || data.refreshToken || data.refresh_token;
 
-      if (response.ok && data.success && nextAccessToken) {
+      if (response.ok && data.success !== false && nextAccessToken) {
         setAuthToken(nextAccessToken);
         if (nextRefreshToken) {
           setRefreshToken(nextRefreshToken);
@@ -107,7 +109,19 @@ interface RequestOptions {
 }
 
 const makeRequest = async (endpoint: string, method: string, options: RequestOptions = {}): Promise<any> => {
-  const token = getAuthToken();
+  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  const isAuthEndpoint = cleanEndpoint.includes('/auth/login') ||
+                         cleanEndpoint.includes('/auth/verify-otp') ||
+                         cleanEndpoint.includes('/auth/refresh');
+
+  let token = getAuthToken();
+  if (!isAuthEndpoint && !options.skipAuthRefresh && token && isTokenExpiringSoon(token, 30) && getRefreshToken()) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      token = refreshed;
+    }
+  }
+
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...options.headers,
@@ -117,7 +131,6 @@ const makeRequest = async (endpoint: string, method: string, options: RequestOpt
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const response = await fetch(`${BASE_URL}${cleanEndpoint}`, {
     method,
     headers,
@@ -125,10 +138,6 @@ const makeRequest = async (endpoint: string, method: string, options: RequestOpt
   });
 
   const data = await response.json().catch(() => ({}));
-
-  const isAuthEndpoint = cleanEndpoint.includes('/auth/login') ||
-                         cleanEndpoint.includes('/auth/verify-otp') ||
-                         cleanEndpoint.includes('/auth/refresh');
 
   if (response.status === 401) {
     if (!isAuthEndpoint && !options.skipAuthRefresh) {

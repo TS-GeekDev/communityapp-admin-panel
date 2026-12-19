@@ -77,37 +77,49 @@ const parseValidTimestamp = (value: unknown): number | null => {
 };
 
 /**
- * Resolve the best valid request timestamp (ms) from a pending/rejected member record,
- * preferring request/creation timestamps and skipping empty or epoch-zero placeholders.
+ * Resolve the latest valid request timestamp (ms) from a pending/rejected member record,
+ * taking the most recent valid timestamp among request/membership date fields and
+ * falling back to nested user/profile timestamps if none exist on the request itself.
  */
 export const getRequestTimestamp = (req: PendingMember): number => {
   const record = req as unknown as Record<string, unknown>;
-  const userRecord = (req.user ?? {}) as unknown as Record<string, unknown>;
-  const profileRecord = (req.user?.profile ?? {}) as unknown as Record<string, unknown>;
-
-  const candidates = [
+  const topLevelCandidates = [
     record.requestedAt,
     record.requested_at,
     record.appliedAt,
     record.applied_at,
     record.submittedAt,
     record.submitted_at,
-    req.createdAt,
-    record.created_at,
-    record.updatedAt,
-    record.updated_at,
     req.joinedAt,
     record.joined_at,
-    userRecord.createdAt,
-    userRecord.created_at,
+    record.updatedAt,
+    record.updated_at,
+    req.createdAt,
+    record.created_at,
+  ];
+
+  let latestTopLevel = 0;
+  for (const candidate of topLevelCandidates) {
+    const ts = parseValidTimestamp(candidate);
+    if (ts !== null && ts > latestTopLevel) {
+      latestTopLevel = ts;
+    }
+  }
+  if (latestTopLevel > 0) return latestTopLevel;
+
+  const userRecord = (req.user ?? {}) as unknown as Record<string, unknown>;
+  const profileRecord = (req.user?.profile ?? {}) as unknown as Record<string, unknown>;
+  const nestedCandidates = [
     userRecord.updatedAt,
     userRecord.updated_at,
-    profileRecord.createdAt,
-    profileRecord.created_at,
+    userRecord.createdAt,
+    userRecord.created_at,
     profileRecord.updatedAt,
     profileRecord.updated_at,
+    profileRecord.createdAt,
+    profileRecord.created_at,
   ];
-  for (const candidate of candidates) {
+  for (const candidate of nestedCandidates) {
     const ts = parseValidTimestamp(candidate);
     if (ts !== null) return ts;
   }

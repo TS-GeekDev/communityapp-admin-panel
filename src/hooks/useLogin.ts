@@ -53,13 +53,16 @@ export const useLogin = ({ onLoginSuccess, showToast }: UseLoginProps) => {
         purpose: 'Login',
       });
 
-      if (res.success && res.data?.accessToken) {
-        setAuthToken(res.data.accessToken);
-        if (res.data?.refreshToken) {
-          setRefreshToken(res.data.refreshToken);
+      const accessToken = res.data?.accessToken || res.data?.access_token || res.accessToken;
+      const refreshToken = res.data?.refreshToken || res.data?.refresh_token || res.refreshToken;
+
+      if (res.success && accessToken) {
+        setAuthToken(accessToken);
+        if (refreshToken) {
+          setRefreshToken(refreshToken);
         }
         showToast('Login successful', 'success');
-        onLoginSuccess(res.data.accessToken, combinedMobile);
+        onLoginSuccess(accessToken, combinedMobile);
       } else {
         showToast('Invalid login response schema', 'error');
       }
