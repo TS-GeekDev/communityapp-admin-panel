@@ -39,7 +39,8 @@ const parseValidTimestamp = (value: unknown): number | null => {
   }
   if (typeof value === 'object') {
     const obj = value as Record<string, unknown>;
-    const secs = obj.seconds ?? obj._seconds;
+    const rawSecs = obj.seconds ?? obj._seconds;
+    const secs = typeof rawSecs === 'string' ? Number(rawSecs) : rawSecs;
     if (typeof secs === 'number' && Number.isFinite(secs) && secs > 0) {
       return secs * 1000;
     }
@@ -48,35 +49,63 @@ const parseValidTimestamp = (value: unknown): number | null => {
   if (typeof value === 'string') {
     const trimmed = value.trim();
     if (!trimmed) return null;
-    if (/^\d+$/.test(trimmed)) {
+    if (/^\d+(\.\d+)?$/.test(trimmed)) {
       const num = Number(trimmed);
       if (!Number.isFinite(num) || num <= 0) return null;
       return num < 1e12 ? num * 1000 : num;
     }
-    const ms = new Date(trimmed).getTime();
-    return Number.isFinite(ms) && ms > 0 ? ms : null;
+    let ms = new Date(trimmed).getTime();
+    if (Number.isFinite(ms) && ms > 0) return ms;
+
+    // Fallback for DD/MM/YYYY or DD-MM-YYYY formats
+    const dmyMatch = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (dmyMatch) {
+      const [, day, month, year, hour = '0', min = '0', sec = '0'] = dmyMatch;
+      ms = new Date(
+        Number(year),
+        Number(month) - 1,
+        Number(day),
+        Number(hour),
+        Number(min),
+        Number(sec)
+      ).getTime();
+      return Number.isFinite(ms) && ms > 0 ? ms : null;
+    }
+    return null;
   }
   return null;
 };
 
 /**
  * Resolve the best valid request timestamp (ms) from a pending/rejected member record,
- * skipping empty or epoch-zero placeholder fields so fallback fields like createdAt are used.
+ * preferring request/creation timestamps and skipping empty or epoch-zero placeholders.
  */
 export const getRequestTimestamp = (req: PendingMember): number => {
   const record = req as unknown as Record<string, unknown>;
+  const userRecord = (req.user ?? {}) as unknown as Record<string, unknown>;
+  const profileRecord = (req.user?.profile ?? {}) as unknown as Record<string, unknown>;
+
   const candidates = [
-    req.joinedAt,
-    req.createdAt,
-    record.joined_at,
-    record.created_at,
     record.requestedAt,
     record.requested_at,
     record.appliedAt,
     record.applied_at,
     record.submittedAt,
+    record.submitted_at,
+    req.createdAt,
+    record.created_at,
     record.updatedAt,
     record.updated_at,
+    req.joinedAt,
+    record.joined_at,
+    userRecord.createdAt,
+    userRecord.created_at,
+    userRecord.updatedAt,
+    userRecord.updated_at,
+    profileRecord.createdAt,
+    profileRecord.created_at,
+    profileRecord.updatedAt,
+    profileRecord.updated_at,
   ];
   for (const candidate of candidates) {
     const ts = parseValidTimestamp(candidate);
@@ -86,7 +115,16 @@ export const getRequestTimestamp = (req: PendingMember): number => {
 };
 
 const sortByLatest = (list: PendingMember[]): PendingMember[] => {
-  return [...list].sort((a, b) => getRequestTimestamp(b) - getRequestTimestamp(a));
+  return [...list].sort((a, b) => {
+    const diff = getRequestTimestamp(b) - getRequestTimestamp(a);
+    if (diff !== 0) return diff;
+    const idA = Number(a.id);
+    const idB = Number(b.id);
+    if (Number.isFinite(idA) && Number.isFinite(idB) && idA !== idB) {
+      return idB - idA;
+    }
+    return 0;
+  });
 };
 
 export const useApprovals = ({ communityId, showToast }: UseApprovalsProps) => {
